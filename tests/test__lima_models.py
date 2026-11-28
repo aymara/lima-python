@@ -109,3 +109,11 @@ def test_remove_non_installed_model(monkeypatch):
 def test_info():
     aymara.lima_models.info()
     assert True
+
+
+def test_deeplima_models_alias():
+    """deeplima_models, the former name of lima_models, re-exports its API."""
+    import aymara.deeplima_models as deeplima_models
+    for name in ("default_udlang", "info", "install_language",
+                 "list_installed_models", "main", "remove_language"):
+        assert getattr(deeplima_models, name) is getattr(aymara.lima_models, name)
