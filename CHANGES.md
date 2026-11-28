@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+* `Doc.save_conllu(path, doc_id=None)` (#8): saves the document to a CoNLL-U
+  file (UTF-8, Unix line endings) with its `# sent_id` and `# text` comments.
+  `Doc.to_conllu(doc_id=None)`: with a document id, a `# newdoc id` comment
+  and sentence ids `<doc_id>-<n>`, unique in a file of several documents.
+* `lima` command: writes CoNLL-U with the metadata comments (`to_conllu`)
+  instead of `repr(doc)`, to the standard output or to `-o/--output`; with
+  several input files, each one's name is its document id.
+
 ## 0.11.0 - 20261128
 
 Built on LIMA 3.2.0.

@@ -748,6 +748,28 @@ def test_from_conllu_ud():
     assert "\n3-4\tdu\t" in out
 
 
+def test_save_conllu(tmp_path):
+    conllu = ("# sent_id = 1\n# text = Il vient.\n"
+              "1\tIl\til\tPRON\t_\t_\t2\tnsubj\t_\t_\n"
+              "2\tvient\tvenir\tVERB\t_\t_\t0\troot\t_\tSpaceAfter=No\n"
+              "3\t.\t.\tPUNCT\t_\t_\t2\tpunct\t_\t_\n\n"
+              "# sent_id = 2\n# text = Été.\n"
+              "1\tÉté\tété\tNOUN\t_\t_\t0\troot\t_\tSpaceAfter=No\n"
+              "2\t.\t.\tPUNCT\t_\t_\t1\tpunct\t_\t_\n\n")
+    fdoc = aymara.lima.Doc.from_conllu(conllu, lang="ud-fra")
+    expected = fdoc.to_conllu()
+    path = tmp_path / "doc.conllu"
+    fdoc.save_conllu(path)
+    assert path.read_bytes() == expected.encode("utf-8")    # no CRLF on Windows
+    fdoc.save_conllu(str(path), doc_id="d1")
+    saved = path.read_text(encoding="utf-8")
+    assert saved.split("\n")[:3] == ["# newdoc id = d1", "# sent_id = d1-1",
+                                     "# text = Il vient."]
+    assert "\n# sent_id = d1-2\n" in saved
+    back = aymara.lima.Doc.from_conllu(saved, lang="ud-fra")
+    assert back.text == fdoc.text and back.to_conllu() == expected
+
+
 def test_span_as_doc():
     # doc = lima("Give it back! He pleaded.")
     sub = doc[4:7].as_doc()

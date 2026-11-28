@@ -46,6 +46,7 @@ hello
 2       ,       ,       PUNCT   _       _               1       punct   _       Pos=5|Len=1
 3       World   World   PROPN   _       Number:Sing     1       vocative        _       Pos=7|Len=5
 4       !       !       PUNCT   _       _               1       punct   _       Pos=12|Len=1
+>>> doc.save_conllu("hello.conllu")   # with the "# sent_id" and "# text" comments
 ```
 
 `lima_models -i eng` installs the default English model, which
