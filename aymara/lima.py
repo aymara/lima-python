@@ -1163,18 +1163,25 @@ class Doc:
         from aymara.lima_spacy import doc_to_spacy
         return doc_to_spacy(self, vocab)
 
-    def to_conllu(self) -> str:
+    def to_conllu(self, doc_id: Optional[str] = None) -> str:
         """The document in CoNLL-U format: a "# sent_id" and a "# text" comment per
         sentence, word ids from 1 in each sentence, SpaceAfter=No, and an N-M
         line for the words of a multiword token sharing its position (French
         "du" -> "de" "le"). Doc.from_conllu reads it back.
 
+        :param doc_id: if given, a "# newdoc id = <doc_id>" comment before the
+            first sentence and sentence ids "<doc_id>-<n>" instead of "<n>", which
+            keeps the ids unique when several documents go in the same file
         :return: the CoNLL-U text, ending with an empty line
         """
         lines = []
         text = self.text
+        if doc_id is not None:
+            doc_id = " ".join(str(doc_id).split())
+            lines.append(f"# newdoc id = {doc_id}")
         for n, sent in enumerate(self.sents, start=1):
-            lines.append(f"# sent_id = {n}")
+            lines.append(f"# sent_id = {n}" if doc_id is None
+                         else f"# sent_id = {doc_id}-{n}")
             lines.append("# text = " + " ".join(sent.text.split()))
             tokens = list(sent)
             k = 0
@@ -1206,6 +1213,17 @@ class Doc:
                 k += len(group)
             lines.append("")
         return "\n".join(lines) + "\n"
+
+    def save_conllu(self, path: Union[str, os.PathLike],
+                    doc_id: Optional[str] = None) -> None:
+        """Save the document to a CoNLL-U file, with the metadata comments of
+        to_conllu (sentence ids and texts), in UTF-8 with Unix line endings.
+
+        :param path: the file to write (replaced if it exists)
+        :param doc_id: the document id, see to_conllu
+        """
+        with open(path, "w", encoding="utf-8", newline="\n") as conllu_file:
+            conllu_file.write(self.to_conllu(doc_id))
 
     @classmethod
     def from_conllu(cls, conllu: str, lang: str = "") -> "Doc":
@@ -2198,6 +2216,13 @@ def main():  # pragma: no cover
         help="set the user resources path to use",
     )
     parser.add_argument(
+        "-o",
+        "--output",
+        type=str,
+        default="",
+        help="the CoNLL-U file to write (default: the standard output)",
+    )
+    parser.add_argument(
         "file",
         type=str,
         nargs="*",
@@ -2215,11 +2240,18 @@ def main():  # pragma: no cover
                user_config_path=args.config_path,
                user_resources_path=args.resources_path,
                meta=metadata)
-    for file_name in tqdm(args.file):
-        with open(file_name) as text_file:
-            text = text_file.read()
-            r = nlp(text)
-            print(repr(r))
+    # A document id per file when there are several, to keep sent_id unique
+    several = len(args.file) > 1
+    out = (open(args.output, "w", encoding="utf-8", newline="\n") if args.output
+           else sys.stdout)
+    try:
+        for file_name in tqdm(args.file):
+            with open(file_name, encoding="utf-8") as text_file:
+                doc = nlp(text_file.read())
+            out.write(doc.to_conllu(file_name if several else None))
+    finally:
+        if out is not sys.stdout:
+            out.close()
     sys.exit(0)
 
 
