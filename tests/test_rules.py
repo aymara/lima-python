@@ -144,7 +144,7 @@ def test_second_analyzer(nlp, tmp_path):
     """The compiler's resource is shared by the analyzers of the process."""
     nlp.compile_rules(tmp_path / "first.bin", rules=_rules("RulesSecond", "Python"),
                       entity_types=["RulesSecond.WORD"])
-    other = aymara.lima.Lima("ud-eng", pipes="")
+    other = aymara.lima.Lima("ud-eng", meta=dict(nlp._meta))
     other.compile_rules(tmp_path / "second.bin",
                         rules=_rules("RulesSecond", "Lima"),
                         entity_types=["RulesSecond.WORD"])
