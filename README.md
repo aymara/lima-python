@@ -151,16 +151,16 @@ contain the rules' entities in `doc.ents`:
 import aymara.lima
 nlp = aymara.lima.Lima("ud-eng")
 rules = """set encoding=utf8
-using groups Product
+using groups Software
 set defaultAction=>CreateSpecificEntity()
-Python:::Product.SOFTWARE:
+Python:::Software.PROGRAM:
 """
 # or rules_file="software.rules"
 nlp.compile_rules("software.bin", rules=rules, save_rules="software.rules",
-                  entity_types=["Product.SOFTWARE"])
+                  entity_types=["Software.PROGRAM"])
 
 # Later, possibly in another process
-nlp.add_rules("software.bin", entity_types=["Product.SOFTWARE"])
+nlp.add_rules("software.bin", entity_types=["Software.PROGRAM"])
 print(nlp("Python analyzes texts.").ents)
 ```
 

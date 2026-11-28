@@ -1845,7 +1845,7 @@ class Lima:
             if not re.fullmatch(r"[^\W\d]\w*", group) \
                     or not re.fullmatch(r"\w+", name):
                 raise ValueError(f"An entity type is Group.TYPE (e.g. "
-                                 f"\"Product.SOFTWARE\"), not {entity_type!r}")
+                                 f"\"Software.PROGRAM\"), not {entity_type!r}")
             groups.setdefault(group, [])
             if name not in groups[group]:
                 groups[group].append(name)
@@ -1859,13 +1859,21 @@ class Lima:
                         f"{', '.join(known)}: its types are declared at once, "
                         f"{', '.join(missing)} cannot be added")
                 continue
+            # First, as it fails for a group of the configuration (its
+            # micro-categories resource exists)
+            if not self.analyzer.addResource(self.lang, json.dumps({
+                    "name": f"{group}Micros", "class": "SpecificEntitiesMicros",
+                    **{f"{group}.{name}": ["PROPN"] for name in names}})):
+                message = self.analyzer.errorMessage()
+                if "already exists" in message:
+                    raise ValueError(
+                        f"The entity group {group} is defined by the LIMA "
+                        f"configuration: its types need no declaration, and "
+                        f"new ones need another group")
+                raise LimaInternalError(f"micro-categories of {group}: {message}")
             for name in names:
                 self._check(self.analyzer.addEntityType(group, name),
                             f"entity type {group}.{name}")
-            self._check(self.analyzer.addResource(self.lang, json.dumps({
-                "name": f"{group}Micros", "class": "SpecificEntitiesMicros",
-                **{f"{group}.{name}": ["PROPN"] for name in names}})),
-                f"micro-categories of {group}")
             Lima._entity_groups[(self.lang, group)] = names
 
     def compile_rules(self,
@@ -1893,14 +1901,14 @@ class Lima:
             nlp = aymara.lima.Lima()
             rules = "\\n".join([
                 "set encoding=utf8",
-                "using groups Product",
+                "using groups Software",
                 "set defaultAction=>CreateSpecificEntity()",
-                "Python::$PROPN:Product.SOFTWARE:",
-                "Lima::$PROPN:Product.SOFTWARE:",
+                "Python::$PROPN:Software.PROGRAM:",
+                "Lima::$PROPN:Software.PROGRAM:",
             ]) + "\\n"
             nlp.compile_rules("software.bin", rules=rules,
                               save_rules="software.rules",
-                              entity_types=["Product.SOFTWARE"])
+                              entity_types=["Software.PROGRAM"])
             assert pathlib.Path("software.bin").stat().st_size > 0
             assert pathlib.Path("software.rules").read_text() == rules
 
@@ -1912,9 +1920,11 @@ class Lima:
         :param save_rules: a file where the rules are saved (written before the
             compilation, so that their includes are searched for next to it)
         :param entity_types: the entity types of the rules that the analyzer
-            does not know yet, as "Group.TYPE" (e.g. ["Product.SOFTWARE"]); the
-            ones of the configuration (Location.CITY...) are known. A group gets
-            all its types at once. A compiled file declares its types itself
+            does not know yet, as "Group.TYPE" (e.g. ["Software.PROGRAM"]); the
+            ones of the configuration (Location.CITY...) are known, and their
+            groups (Person, Location, Organization, Product...) get no new
+            types. A group gets all its types at once. A compiled file declares
+            its types itself
         :param lang: the language of the rules (Default: the analyzer's one)
         :return: the path of the compiled rules
         :raise ValueError: if neither or both of rules and rules_file are given
@@ -1969,14 +1979,14 @@ class Lima:
 
             import aymara.lima
             nlp = aymara.lima.Lima()
-            nlp.compile_rules("software.bin", entity_types=["Product.SOFTWARE"],
-                              rules="using groups Product\\n"
+            nlp.compile_rules("software.bin", entity_types=["Software.PROGRAM"],
+                              rules="using groups Software\\n"
                                     "set defaultAction=>CreateSpecificEntity()\\n"
-                                    "Python:::Product.SOFTWARE:\\n")
-            nlp.add_rules("software.bin", entity_types=["Product.SOFTWARE"])
+                                    "Python:::Software.PROGRAM:\\n")
+            nlp.add_rules("software.bin", entity_types=["Software.PROGRAM"])
             doc = nlp("Python analyzes texts.")
             assert [(e.text, e.label_) for e in doc.ents] == [
-                ("Python", "Product.SOFTWARE")]
+                ("Python", "Software.PROGRAM")]
 
         :param rules_file: the file of the rules: compiled if its extension is
             .bin, text (utf-8) otherwise

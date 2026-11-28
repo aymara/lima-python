@@ -130,3 +130,11 @@ def test_entity_types(nlp):
     # A group gets its types at once
     with pytest.raises(ValueError):
         nlp._declare_entity_types(["RulesTypes.C"])
+
+
+def test_configured_group(nlp):
+    """The groups of the configuration (with their micro-categories) cannot be
+    declared."""
+    with pytest.raises(ValueError, match="configuration"):
+        nlp._declare_entity_types(["Product.RULESNEW"])
+    assert (nlp.lang, "Product") not in aymara.lima.Lima._entity_groups
