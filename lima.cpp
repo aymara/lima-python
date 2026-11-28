@@ -329,8 +329,6 @@ public:
   /** The handlers named by the units added by addPipelineUnit (they are not
    * in the configuration), by media and pipeline */
   std::map<std::pair<MediaId, std::string>, std::set<std::string>> addedUnitsHandlers;
-  /** The medias whose compileRules recognizer resource is declared */
-  std::set<std::string> rulesCompilers;
   /** The output of the handlers whose output is not used: discarded (a stream
    * without buffer, safe for all the handlers, unlike a null one) */
   std::shared_ptr<std::ostream> discardedOutput = std::make_shared<std::ostream>(nullptr);
@@ -1280,17 +1278,18 @@ bool LimaAnalyzerPrivate::compileRules(const std::string& media,
   // A recognizer resource of the media (initialized for it, as the one of
   // compile-rules), only used to compile
   static const std::string name = "AymaraRulesCompiler";
-  if (rulesCompilers.find(media) == rulesCompilers.end())
-  {
-    if (!addResource(media, "{\"name\": \"" + name
-                     + "\", \"class\": \"AutomatonRecognizer\", \"rules\": \"\"}"))
+  return guarded("compileRules", [&]() {
+    auto mediaid = MedData::single().getMediaId(media);
+    // Declared by the first analyzer of the process compiling for the media
+    // (the resources are shared by the analyzers)
+    const auto& module =
+      LinguisticResources::changeable().getModuleConfiguration(mediaid);
+    if (module.find(name) == module.end()
+        && !addResource(media, "{\"name\": \"" + name
+                        + "\", \"class\": \"AutomatonRecognizer\", \"rules\": \"\"}"))
     {
       return false;
     }
-    rulesCompilers.insert(media);
-  }
-  return guarded("compileRules", [&]() {
-    auto mediaid = MedData::single().getMediaId(media);
     auto reco = this->recognizer(media, name, "compileRules");
     if (reco == nullptr)
     {

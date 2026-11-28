@@ -168,7 +168,8 @@ print(nlp("Python analyzes texts.").ents)
 know yet. The types of a group are declared all at once. When the rules come
 from a string, their `include`s are searched for next to `save_rules`. The
 `.bin` file can also be used as the `rules` of an `AutomatonRecognizer`
-resource in a LIMA configuration.
+resource in a LIMA configuration. There, its path is relative to a resources
+directory (e.g. the `user_resources_path` of `Lima`).
 
 ## Python bindings API documentation
 

@@ -1622,7 +1622,7 @@ class Lima:
         LIMA configuration file, e.g. ["RnnTokenizer", "RnnTokensAnalyzer",
         "RnnDependencyParser", "SpecificEntitiesModexAfterPos", "conllDumper"];
         empty if the file is not found. Units added by add_pipeline_unit are not
-        listed, the ones of the PhraseMatchers are."""
+        listed, the ones of the PhraseMatchers and add_rules are."""
         pipeline = self.pipes[0] if self.pipes else "deepud"
         if pipeline in self._pipeline_units:
             return list(self._pipeline_units[pipeline])

@@ -138,3 +138,34 @@ def test_configured_group(nlp):
     with pytest.raises(ValueError, match="configuration"):
         nlp._declare_entity_types(["Product.RULESNEW"])
     assert (nlp.lang, "Product") not in aymara.lima.Lima._entity_groups
+
+
+def test_second_analyzer(nlp, tmp_path):
+    """The compiler's resource is shared by the analyzers of the process."""
+    nlp.compile_rules(tmp_path / "first.bin", rules=_rules("RulesSecond", "Python"),
+                      entity_types=["RulesSecond.WORD"])
+    other = aymara.lima.Lima("ud-eng", pipes="")
+    other.compile_rules(tmp_path / "second.bin",
+                        rules=_rules("RulesSecond", "Lima"),
+                        entity_types=["RulesSecond.WORD"])
+    assert (tmp_path / "second.bin").stat().st_size > 0
+
+
+def test_add_rules_other_process(nlp, tmp_path):
+    """A compiled file is used later by another process."""
+    import subprocess
+    import sys
+    output = nlp.compile_rules(tmp_path / "later.bin",
+                               rules=_rules("RulesLater", "Python"),
+                               entity_types=["RulesLater.WORD"])
+    script = (
+        "import sys\n"
+        "import aymara.lima\n"
+        "nlp = aymara.lima.Lima('ud-eng', meta=dict(udlang=sys.argv[2]))\n"
+        "nlp.add_rules(sys.argv[1], entity_types=['RulesLater.WORD'])\n"
+        "print([(e.text, e.label_) for e in nlp('Python analyzes texts.').ents])\n")
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(output), nlp._meta["udlang"]],
+        capture_output=True, text=True, timeout=600)
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "('Python', 'RulesLater.WORD')" in result.stdout
