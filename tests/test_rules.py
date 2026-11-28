@@ -1,0 +1,132 @@
+# SPDX-FileCopyrightText: 2026 CEA LIST <gael.de-chalendar@cea.fr>
+#
+# SPDX-License-Identifier: MIT
+
+"""Lima.compile_rules and Lima.add_rules: ModEx rules compiled from Python,
+saved and applied by the analyzer."""
+
+import pytest
+
+import aymara.lima
+from aymara.lima import LimaInternalError
+
+try:
+    from tests.test_aymara import lima
+except ImportError:  # pragma: no cover
+    from test_aymara import lima
+
+
+def _rules(group: str, word: str) -> str:
+    """ModEx rules making word an entity group.WORD."""
+    return (f"set encoding=utf8\n"
+            f"using groups {group}\n"
+            f"set defaultAction=>CreateSpecificEntity()\n"
+            f"{word}:::{group}.WORD:\n")
+
+
+@pytest.fixture
+def nlp():
+    """Give the analyzer shared by the tests."""
+    # add_rules makes the analyzer use a new pipeline: restored afterwards
+    pipes = list(lima.pipes)
+    yield lima
+    lima.pipes[:] = pipes
+
+
+def _entities(nlp, text):
+    return [(e.text, e.label_) for e in nlp(text).ents]
+
+
+def test_compile_string_saved(nlp, tmp_path):
+    rules = _rules("RulesString", "Python")
+    output = nlp.compile_rules(tmp_path / "string.bin", rules=rules,
+                               save_rules=tmp_path / "string.rules",
+                               entity_types=["RulesString.WORD"])
+    assert output == tmp_path / "string.bin"
+    assert output.stat().st_size > 0
+    assert (tmp_path / "string.rules").read_text(encoding="utf-8") == rules
+    nlp.add_rules(output, entity_types=["RulesString.WORD"])
+    assert ("Python", "RulesString.WORD") in _entities(nlp, "Python analyzes texts.")
+
+
+def test_compile_string_not_saved(nlp, tmp_path):
+    nlp.compile_rules(tmp_path / "nosave.bin", rules=_rules("RulesNoSave", "Python"),
+                      entity_types=["RulesNoSave.WORD"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["nosave.bin"]
+
+
+def test_compile_file(nlp, tmp_path):
+    rules = _rules("RulesFile", "Python")
+    source = tmp_path / "file.rules"
+    source.write_text(rules, encoding="utf-8")
+    nlp.compile_rules(tmp_path / "file.bin", rules_file=source,
+                      save_rules=tmp_path / "copy.rules",
+                      entity_types=["RulesFile.WORD"])
+    assert (tmp_path / "file.bin").stat().st_size > 0
+    assert (tmp_path / "copy.rules").read_text(encoding="utf-8") == rules
+    nlp.add_rules(tmp_path / "file.bin", entity_types=["RulesFile.WORD"])
+    assert ("Python", "RulesFile.WORD") in _entities(nlp, "Python analyzes texts.")
+
+
+def test_compile_include(nlp, tmp_path):
+    """The includes of a string are searched for next to save_rules."""
+    included = tmp_path / "included.rules"
+    included.write_text(_rules("RulesInclude", "Python"), encoding="utf-8")
+    nlp.compile_rules(tmp_path / "include.bin", rules="include included.rules\n",
+                      save_rules=tmp_path / "main.rules",
+                      entity_types=["RulesInclude.WORD"])
+    nlp.add_rules(tmp_path / "include.bin", entity_types=["RulesInclude.WORD"])
+    assert ("Python", "RulesInclude.WORD") in _entities(nlp, "Python analyzes texts.")
+
+
+def test_add_text_rules(nlp, tmp_path):
+    source = tmp_path / "text.rules"
+    source.write_text(_rules("RulesText", "Python"), encoding="utf-8")
+    nlp.add_rules(source, entity_types=["RulesText.WORD"])
+    assert ("Python", "RulesText.WORD") in _entities(nlp, "Python analyzes texts.")
+
+
+def test_compile_error_keeps_output(nlp, tmp_path):
+    output = tmp_path / "error.bin"
+    output.write_bytes(b"previous")
+    with pytest.raises(LimaInternalError):
+        nlp.compile_rules(output, rules="using groups RulesUnknownGroup\n"
+                                        "Python:::RulesUnknownGroup.WORD:\n")
+    assert output.read_bytes() == b"previous"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["error.bin"]
+
+
+def test_add_rules_error_keeps_pipeline(nlp, tmp_path):
+    pipes = list(nlp.pipes)
+    bad = tmp_path / "bad.bin"
+    bad.write_bytes(b"not compiled rules")
+    with pytest.raises(LimaInternalError):
+        nlp.add_rules(bad)
+    assert nlp.pipes == pipes
+
+
+def test_compile_rules_arguments(nlp, tmp_path):
+    with pytest.raises(ValueError):
+        nlp.compile_rules(tmp_path / "x.bin")
+    with pytest.raises(ValueError):
+        nlp.compile_rules(tmp_path / "x.bin", rules="", rules_file=tmp_path / "r")
+    with pytest.raises(FileNotFoundError):
+        nlp.compile_rules(tmp_path / "x.bin", rules_file=tmp_path / "missing.rules")
+    with pytest.raises(ValueError):
+        nlp.compile_rules(tmp_path / "x.bin", rules="", lang="ud-fra")
+    with pytest.raises(FileNotFoundError):
+        nlp.add_rules(tmp_path / "missing.bin")
+
+
+def test_entity_types(nlp):
+    with pytest.raises(ValueError):
+        nlp._declare_entity_types(["NoType"])
+    with pytest.raises(ValueError):
+        nlp._declare_entity_types(["1Group.TYPE"])
+    nlp._declare_entity_types(["RulesTypes.A", "RulesTypes.B"])
+    # Already declared: nothing to do
+    nlp._declare_entity_types(["RulesTypes.A"])
+    assert aymara.lima.Lima._entity_groups[(nlp.lang, "RulesTypes")] == ["A", "B"]
+    # A group gets its types at once
+    with pytest.raises(ValueError):
+        nlp._declare_entity_types(["RulesTypes.C"])
