@@ -138,6 +138,39 @@ The differences with spaCy:
   speech (take the patterns in sentences, so that their words get the POS they
   have in the texts).
 
+## Compiling ModEx rules
+
+`Lima.compile_rules` compiles ModEx rules, as LIMA's `compile-rules` tool
+does. The rules can come from a string or a file. It saves the compiled rules
+(a `.bin` file, for the given language) and, optionally, the rules
+themselves. `Lima.add_rules` makes an analyzer apply a `.bin` file (or a text
+rules file) before its named entities rules. The documents analyzed afterwards
+contain the rules' entities in `doc.ents`:
+
+```python
+import aymara.lima
+nlp = aymara.lima.Lima("ud-eng")
+rules = """set encoding=utf8
+using groups Software
+set defaultAction=>CreateSpecificEntity()
+Python:::Software.PROGRAM:
+"""
+# or rules_file="software.rules"
+nlp.compile_rules("software.bin", rules=rules, save_rules="software.rules",
+                  entity_types=["Software.PROGRAM"])
+
+# Later, possibly in another process
+nlp.add_rules("software.bin", entity_types=["Software.PROGRAM"])
+print(nlp("Python analyzes texts.").ents)
+```
+
+`entity_types` declares the entity types that the LIMA configuration does not
+know yet. The types of a group are declared all at once. When the rules come
+from a string, their `include`s are searched for next to `save_rules`. The
+`.bin` file can also be used as the `rules` of an `AutomatonRecognizer`
+resource in a LIMA configuration. There, its path is relative to a resources
+directory (e.g. the `user_resources_path` of `Lima`).
+
 ## Python bindings API documentation
 
 The Lima python API documentation is [part of the LIMA documentation](https://aymara.github.io/lima/reference/python-api/),

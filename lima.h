@@ -128,6 +128,22 @@ public:
                           const std::string& recognizer,
                           const std::string& rulesFile);
 
+  /** Compiles the ModEx rules of the given file (text format, utf-8) for the
+   * media, as LIMA's compile-rules, and writes the compiled recognizer to
+   * binFile (the .bin of an AutomatonRecognizer resource). The entity types
+   * of the rules must be known (configuration or addEntityType). binFile is
+   * left untouched if the compilation fails. */
+  bool compileRules(const std::string& media,
+                    const std::string& rulesFile,
+                    const std::string& binFile);
+
+  /** Replaces the rules of the recognizer resource (class
+   * AutomatonRecognizer) of the media by the compiled rules of binFile (as
+   * written by compileRules or compile-rules, for this media). */
+  bool loadRecognizerRules(const std::string& media,
+                           const std::string& recognizer,
+                           const std::string& binFile);
+
   /** return true if an error occured */
   bool error();
   /** return the error message if an error occured and reset the error state */

@@ -88,6 +88,7 @@
 #include "linguisticProcessing/client/AnalysisHandlers/SimpleStreamHandler.h"
 #include "linguisticProcessing/client/AnalysisHandlers/LTRTextHandler.h"
 #include "linguisticProcessing/client/AnalysisHandlers/PipelineHandlers.h"
+#include "linguisticProcessing/core/Automaton/automatonReaderWriter.h"
 #include "linguisticProcessing/core/Automaton/recognizer.h"
 #include "linguisticProcessing/core/Automaton/SpecificEntityAnnotation.h"
 #include "linguisticProcessing/tools/automatonCompiler/libautomatonCompiler/recognizerCompiler.h"
@@ -211,6 +212,18 @@ public:
   bool setRecognizerRules(const std::string& media,
                           const std::string& recognizer,
                           const std::string& rulesFile);
+  bool compileRules(const std::string& media,
+                    const std::string& rulesFile,
+                    const std::string& binFile);
+  bool loadRecognizerRules(const std::string& media,
+                           const std::string& recognizer,
+                           const std::string& binFile);
+
+  /** The recognizer resource of the media into which compileRules compiles
+   * (created when first needed), nullptr (error set) if it cannot be. */
+  std::shared_ptr<Automaton::Recognizer> recognizer(const std::string& media,
+                                                    const std::string& name,
+                                                    const std::string& what);
 
   /** Runs f, an error (false, error and errorMessage set) if it throws */
   bool guarded(const std::string& what, const std::function<bool()>& f);
@@ -1086,6 +1099,20 @@ bool LimaAnalyzer::setRecognizerRules(const std::string& media,
   return m_d->setRecognizerRules(media, recognizer, rulesFile);
 }
 
+bool LimaAnalyzer::compileRules(const std::string& media,
+                                const std::string& rulesFile,
+                                const std::string& binFile)
+{
+  return m_d->compileRules(media, rulesFile, binFile);
+}
+
+bool LimaAnalyzer::loadRecognizerRules(const std::string& media,
+                                       const std::string& recognizer,
+                                       const std::string& binFile)
+{
+  return m_d->loadRecognizerRules(media, recognizer, binFile);
+}
+
 bool LimaAnalyzerPrivate::guarded(const std::string& what,
                                   const std::function<bool()>& f)
 {
@@ -1215,13 +1242,9 @@ bool LimaAnalyzerPrivate::setRecognizerRules(const std::string& media,
 {
   return guarded("setRecognizerRules", [&]() {
     auto mediaid = MedData::single().getMediaId(media);
-    auto reco = std::dynamic_pointer_cast<Automaton::Recognizer>(
-      LinguisticResources::single().getResource(mediaid, recognizer));
+    auto reco = this->recognizer(media, recognizer, "setRecognizerRules");
     if (reco == nullptr)
     {
-      error = true;
-      errorMessage = "setRecognizerRules: no recognizer '" + recognizer
-        + "' for media " + media;
       return false;
     }
     // The rules are replaced in place: the units using the recognizer keep
@@ -1230,6 +1253,121 @@ bool LimaAnalyzerPrivate::setRecognizerRules(const std::string& media,
     Automaton::RecognizerCompiler::setRecognizerEncoding("utf8");
     Automaton::RecognizerCompiler compiler(rulesFile);
     compiler.buildRecognizer(*reco, mediaid);
+    return true;
+  });
+}
+
+std::shared_ptr<Automaton::Recognizer> LimaAnalyzerPrivate::recognizer(
+  const std::string& media, const std::string& name, const std::string& what)
+{
+  auto mediaid = MedData::single().getMediaId(media);
+  auto reco = std::dynamic_pointer_cast<Automaton::Recognizer>(
+    LinguisticResources::single().getResource(mediaid, name));
+  if (reco == nullptr)
+  {
+    error = true;
+    errorMessage = what + ": no recognizer '" + name + "' for media " + media;
+  }
+  return reco;
+}
+
+bool LimaAnalyzerPrivate::compileRules(const std::string& media,
+                                       const std::string& rulesFile,
+                                       const std::string& binFile)
+{
+  // A recognizer resource of the media (initialized for it, as the one of
+  // compile-rules), only used to compile
+  static const std::string name = "AymaraRulesCompiler";
+  return guarded("compileRules", [&]() {
+    auto mediaid = MedData::single().getMediaId(media);
+    // Declared by the first analyzer of the process compiling for the media
+    // (the resources are shared by the analyzers)
+    const auto& module =
+      LinguisticResources::changeable().getModuleConfiguration(mediaid);
+    if (module.find(name) == module.end()
+        && !addResource(media, "{\"name\": \"" + name
+                        + "\", \"class\": \"AutomatonRecognizer\", \"rules\": \"\"}"))
+    {
+      return false;
+    }
+    auto reco = this->recognizer(media, name, "compileRules");
+    if (reco == nullptr)
+    {
+      return false;
+    }
+    reco->clearRules();
+    // Written next to binFile, then renamed: a failure leaves binFile as it
+    // was
+    auto tmpFile = binFile + ".tmp";
+    try
+    {
+      Automaton::RecognizerCompiler::setRecognizerEncoding("utf8");
+      Automaton::RecognizerCompiler compiler(rulesFile);
+      compiler.buildRecognizer(*reco, mediaid);
+      Automaton::AutomatonWriter writer;
+      writer.writeRecognizer(*reco, tmpFile, mediaid);
+    }
+    catch (...)
+    {
+      reco->clearRules();
+      QFile::remove(QString::fromStdString(tmpFile));
+      throw;
+    }
+    reco->clearRules();
+    auto qbinFile = QString::fromStdString(binFile);
+    if ((QFile::exists(qbinFile) && !QFile::remove(qbinFile))
+        || !QFile::rename(QString::fromStdString(tmpFile), qbinFile))
+    {
+      QFile::remove(QString::fromStdString(tmpFile));
+      error = true;
+      errorMessage = "compileRules: cannot write " + binFile;
+      return false;
+    }
+    return true;
+  });
+}
+
+bool LimaAnalyzerPrivate::loadRecognizerRules(const std::string& media,
+                                              const std::string& recognizer,
+                                              const std::string& binFile)
+{
+  return guarded("loadRecognizerRules", [&]() {
+    auto reco = this->recognizer(media, recognizer, "loadRecognizerRules");
+    if (reco == nullptr)
+    {
+      return false;
+    }
+    auto mediaid = MedData::single().getMediaId(media);
+    {
+      // The rules of binFile are compiled for a media: this one
+      std::ifstream file(binFile, std::ios::in | std::ios::binary);
+      if (!file.good())
+      {
+        error = true;
+        errorMessage = "loadRecognizerRules: cannot read " + binFile;
+        return false;
+      }
+      Automaton::AutomatonReader header;
+      if (header.readHeader(file) != mediaid)
+      {
+        error = true;
+        errorMessage = "loadRecognizerRules: " + binFile
+          + " is not compiled for media " + media;
+        return false;
+      }
+    }
+    // The rules are replaced in place (see setRecognizerRules)
+    reco->clearRules();
+    try
+    {
+      Automaton::AutomatonReader reader;
+      reader.readRecognizer(binFile, *reco);
+    }
+    catch (...)
+    {
+      reco->clearRules();
+      throw;
+    }
     return true;
   });
 }
