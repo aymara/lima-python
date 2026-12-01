@@ -490,6 +490,138 @@ def test_add_pipeline_unit():
     assert doc[0].text == "Give"
 
 
+# The groups of a tokenize+tag+lemma pipeline built on the "empty" one
+TAGGER_GROUPS = [
+    {"name": "rnntokenizer", "class": "RnnTokenizer",
+     "model_prefix": "tokenizer-$udlang"},
+    {"name": "rnntokensanalyzer", "class": "RnnTokensAnalyzer",
+     "tagger_model_prefix": "tagger-$udlang",
+     "lemmatizer_model_prefix": "lemmatizer-$udlang"},
+    {"name": "conllDumper", "class": "ConllDumper",
+     "handler": "simpleStreamHandler", "fakeDependencyGraph": "false"},
+]
+
+
+def _tagged(doc):
+    return [(t.text, t.lemma_, t.pos_) for t in doc]
+
+
+def test_save_load_pipeline(tmp_path):
+    built = aymara.lima.Lima("ud-eng", pipes="empty", meta=UD_ENG_META)
+    for group in TAGGER_GROUPS:
+        assert built.add_pipeline_unit("empty", "ud-eng", json.dumps(group))
+    assert built.pipe_names[-3:] == [g["name"] for g in TAGGER_GROUPS]
+    path = built.save_pipeline(tmp_path / "tagger.json")
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["lang"] == "ud-eng" and saved["base"] == "empty"
+    assert saved["units"] == TAGGER_GROUPS
+    assert saved["udlang"] == UD_ENG_META["udlang"]
+
+    # Loaded twice in the process (where "empty" holds the units added by
+    # this test, and maybe by test_add_pipeline_unit): two new pipelines with
+    # the saved units only
+    loaded = aymara.lima.Lima("ud-eng", pipes="empty", meta=UD_ENG_META)
+    first = loaded.load_pipeline(path)
+    assert loaded.pipes[0] == first and first.startswith("empty-loaded")
+    second = loaded.load_pipeline(path, name="tagger")
+    assert second != first and second.startswith("tagger-loaded")
+    assert loaded.pipe_names == [f"{second}-{g['name']}" for g in TAGGER_GROUPS]
+    doc = loaded(text)
+    assert _tagged(doc) == _tagged(loaded(text, pipeline=first))
+    assert doc[0].text == "Give" and doc[0].pos_ == "VERB"
+    assert [t.text for t in doc] == ["Give", "it", "back", "!", "He", "pleaded",
+                                     "."]
+
+    # A loaded pipeline is saved again as the saved one
+    again = loaded.save_pipeline(tmp_path / "again.json")
+    assert json.loads(again.read_text(encoding="utf-8")) == saved
+
+
+def test_load_pipeline_on_a_configured_pipeline(tmp_path):
+    """The saved units follow the ones of a non-empty base pipeline."""
+    path = tmp_path / "deepud-conll.json"
+    path.write_text(json.dumps({
+        "format": "aymara-pipeline", "version": 1, "lang": "ud-eng",
+        "base": "deepud", "udlang": UD_ENG_META["udlang"],
+        "units": [{"name": "extraConllDumper", "class": "ConllDumper",
+                   "handler": "simpleStreamHandler"}]}))
+    # On the shared deepud analyzer (a new one would load its models again)
+    pipes = list(lima.pipes)
+    try:
+        configured = lima.pipe_names
+        pipeline = lima.load_pipeline(path)
+        assert lima.pipe_names == configured + [f"{pipeline}-extraConllDumper"]
+        assert lima(text)[0].text == "Give"
+    finally:
+        lima.pipes[:] = pipes
+
+
+def test_save_pipeline_errors(tmp_path):
+    nlp = aymara.lima.Lima("ud-eng", pipes="empty", meta=UD_ENG_META)
+    with pytest.raises(ValueError, match="no unit was added"):
+        nlp.save_pipeline(tmp_path / "nothing.json")
+    assert not (tmp_path / "nothing.json").exists()
+    with pytest.raises(ValueError, match="not one of the LIMA configuration"):
+        nlp.save_pipeline(tmp_path / "unknown.json", pipeline="no-such-pipeline")
+    assert not (tmp_path / "unknown.json").exists()
+
+
+def test_load_pipeline_unit_names(tmp_path):
+    # Units of the same name (accepted by add_pipeline_unit) are loaded, and a
+    # loaded pipeline is saved with its language
+    path = tmp_path / "twice.json"
+    dumper = {"name": "conllDumper", "class": "ConllDumper",
+              "handler": "simpleStreamHandler"}
+    path.write_text(json.dumps({
+        "format": "aymara-pipeline", "version": 1, "lang": "ud-eng",
+        "base": "empty", "units": TAGGER_GROUPS + [dumper]}))
+    nlp = aymara.lima.Lima("ud-eng", pipes="empty", meta=UD_ENG_META)
+    pipeline = nlp.load_pipeline(path)
+    names = nlp.pipe_names
+    assert len(names) == 4 and len(set(names)) == 4
+    assert names[2].startswith(f"{pipeline}-conllDumper")
+    assert names[3].startswith(f"{pipeline}-conllDumper")
+    saved = json.loads(nlp.save_pipeline(tmp_path / "again.json").read_text())
+    assert saved["lang"] == "ud-eng" and len(saved["units"]) == 4
+    with pytest.raises(ValueError, match="was loaded for ud-eng"):
+        nlp.save_pipeline(tmp_path / "fra.json", lang="ud-fra")
+
+
+def test_load_pipeline_errors(tmp_path):
+    nlp = aymara.lima.Lima("ud-eng", pipes="empty", meta=UD_ENG_META)
+    with pytest.raises(FileNotFoundError):
+        nlp.load_pipeline(tmp_path / "missing.json")
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json")
+    with pytest.raises(ValueError, match="not a JSON file"):
+        nlp.load_pipeline(bad)
+    bad.write_text(json.dumps({"units": []}))
+    with pytest.raises(ValueError, match="not a pipeline saved"):
+        nlp.load_pipeline(bad)
+    saved = {"format": "aymara-pipeline", "version": 1, "lang": "ud-eng",
+             "base": "empty", "units": TAGGER_GROUPS}
+    bad.write_text(json.dumps({**saved, "version": 2}))
+    with pytest.raises(ValueError, match="version 2"):
+        nlp.load_pipeline(bad)
+    bad.write_text(json.dumps({**saved, "units": [{"class": "ConllDumper"}]}))
+    with pytest.raises(ValueError, match="needs a lang"):
+        nlp.load_pipeline(bad)
+    bad.write_text(json.dumps({**saved, "lang": "ud-fra"}))
+    with pytest.raises(ValueError, match="not the analyzer's"):
+        nlp.load_pipeline(bad)
+    bad.write_text(json.dumps({**saved, "base": "no-such-pipeline"}))
+    with pytest.raises(ValueError, match="base pipeline 'no-such-pipeline'"):
+        nlp.load_pipeline(bad)
+    bad.write_text(json.dumps({**saved, "units": [
+        {"name": "x", "class": "NoSuchProcessUnitClass"}]}))
+    with pytest.raises(aymara.lima.LimaInternalError):
+        nlp.load_pipeline(bad)
+    assert nlp.pipes == ["empty"]
+    bad.write_text(json.dumps({**saved, "udlang": "eng-UD_English-Other"}))
+    with pytest.warns(UserWarning, match="eng-UD_English-Other"):
+        nlp.load_pipeline(bad)
+
+
 def test_unknownLanguage():
     print(f"test_unknownLanguage", file=sys.stderr)
     with pytest.raises(aymara.lima.LimaInternalError):
