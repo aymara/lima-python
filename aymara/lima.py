@@ -1833,12 +1833,12 @@ class Lima:
             self.pipes.append(pipeline)
         return recognizer
 
-    def _declare_entity_types(self, entity_types: Iterable[str]):
-        """Declares the "Group.TYPE" entity types and, for each group, the
-        micro-categories (PROPN) of the token merging an entity in the
-        PosGraph. A group gets all its types at once: the first time it is
-        declared."""
-        groups: Dict[str, List[str]] = {}
+    @staticmethod
+    def _groups_of_types(
+            entity_types: Iterable[str]) -> Dict[str, Dict[str, List[str]]]:
+        """The groups of the "Group.TYPE" entity types: group -> type -> the
+        micro-categories (PROPN) of the token of an entity in the PosGraph."""
+        groups: Dict[str, Dict[str, List[str]]] = {}
         for entity_type in ([entity_types] if isinstance(entity_types, str)
                             else entity_types):
             group, _, name = str(entity_type).partition(".")
@@ -1846,13 +1846,73 @@ class Lima:
                     or not re.fullmatch(r"\w+", name):
                 raise ValueError(f"An entity type is Group.TYPE (e.g. "
                                  f"\"Software.PROGRAM\"), not {entity_type!r}")
-            groups.setdefault(group, [])
-            if name not in groups[group]:
-                groups[group].append(name)
-        for group, names in groups.items():
-            known = Lima._entity_groups.get((self.lang, group))
+            groups.setdefault(group, {})[name] = ["PROPN"]
+        return groups
+
+    @staticmethod
+    def _groups_of_modex(modex: Union[str, os.PathLike],
+                         lang: str) -> Dict[str, Dict[str, List[str]]]:
+        """The groups of a ModEx configuration (a file, or its XML content):
+        the types of the groups of its "entities" module, with their
+        micro-categories in its "resources-<lang>" module (its
+        SpecificEntitiesMicros groups), PROPN if it has none."""
+        import xml.etree.ElementTree as ET
+        try:
+            if isinstance(modex, str) and modex.lstrip().startswith("<"):
+                root = ET.fromstring(modex)
+            else:
+                path = pathlib.Path(modex)
+                if not path.is_file():
+                    raise FileNotFoundError(f"No ModEx configuration file {path}")
+                root = ET.parse(path).getroot()
+        except ET.ParseError as e:
+            raise ValueError(f"Invalid ModEx configuration: {e}") from e
+        modules = {module.get("name"): module for module in root.iter("module")}
+        if "entities" not in modules:
+            raise ValueError("The ModEx configuration has no \"entities\" module "
+                             "declaring its entity types")
+        groups: Dict[str, Dict[str, List[str]]] = {}
+        for group in modules["entities"].iter("group"):
+            name = group.get("name") or ""
+            types = [item.get("value") for lst in group.iter("list")
+                     if lst.get("name") == "entityList"
+                     for item in lst.iter("item") if item.get("value")]
+            if not re.fullmatch(r"[^\W\d]\w*", name) or not types:
+                raise ValueError(f"The ModEx entity group {name!r} needs a name "
+                                 f"and an entityList")
+            groups[name] = {t: ["PROPN"] for t in types}
+        resources = modules.get(f"resources-{lang}")
+        for group in (resources.iter("group") if resources is not None else []):
+            if group.get("class") != "SpecificEntitiesMicros":
+                continue
+            for lst in group.iter("list"):
+                gname, _, tname = (lst.get("name") or "").partition(".")
+                micros = [item.get("value") for item in lst.iter("item")
+                          if item.get("value")]
+                if tname in groups.get(gname, {}) and micros:
+                    groups[gname][tname] = micros
+        return groups
+
+    def _declare_entity_types(self, entity_types: Iterable[str] = (), *,
+                              modex: Union[str, os.PathLike, None] = None,
+                              lang: Optional[str] = None):
+        """Declares the entity types, given as "Group.TYPE" (entity_types) or by
+        a ModEx configuration (modex), and, for each group, the
+        micro-categories of the token merging an entity in the PosGraph. A
+        group gets all its types at once: the first time it is declared. A
+        group of the LIMA configuration is refused with entity_types, and keeps
+        its micro-categories with modex."""
+        lang = lang or self.lang
+        if modex is not None:
+            if entity_types:
+                raise ValueError("Give either entity_types or modex, not both")
+            groups = self._groups_of_modex(modex, lang)
+        else:
+            groups = self._groups_of_types(entity_types)
+        for group, types in groups.items():
+            known = Lima._entity_groups.get((lang, group))
             if known is not None:
-                missing = [name for name in names if name not in known]
+                missing = [name for name in types if name not in known]
                 if missing:
                     raise ValueError(
                         f"The entity group {group} is declared with the types "
@@ -1861,20 +1921,24 @@ class Lima:
                 continue
             # First, as it fails for a group of the configuration (its
             # micro-categories resource exists)
-            if not self.analyzer.addResource(self.lang, json.dumps({
+            if not self.analyzer.addResource(lang, json.dumps({
                     "name": f"{group}Micros", "class": "SpecificEntitiesMicros",
-                    **{f"{group}.{name}": ["PROPN"] for name in names}})):
+                    **{f"{group}.{name}": micros
+                       for name, micros in types.items()}})):
                 message = self.analyzer.errorMessage()
-                if "already exists" in message:
+                if "already exists" not in message:
+                    raise LimaInternalError(f"micro-categories of {group}: "
+                                            f"{message}")
+                if modex is None:
                     raise ValueError(
                         f"The entity group {group} is defined by the LIMA "
                         f"configuration: its types need no declaration, and "
-                        f"new ones need another group")
-                raise LimaInternalError(f"micro-categories of {group}: {message}")
-            for name in names:
+                        f"new ones need another group (or a ModEx "
+                        f"configuration)")
+            for name in types:
                 self._check(self.analyzer.addEntityType(group, name),
                             f"entity type {group}.{name}")
-            Lima._entity_groups[(self.lang, group)] = names
+            Lima._entity_groups[(lang, group)] = list(types)
 
     def compile_rules(self,
                       output: Union[str, os.PathLike],
@@ -1883,6 +1947,7 @@ class Lima:
                       rules_file: Union[str, os.PathLike, None] = None,
                       save_rules: Union[str, os.PathLike, None] = None,
                       entity_types: Iterable[str] = (),
+                      modex: Union[str, os.PathLike, None] = None,
                       lang: Optional[str] = None) -> pathlib.Path:
         """Compiles ModEx rules, as LIMA's compile-rules tool, and saves the
         compiled rules (and optionally the rules themselves) for later use: by
@@ -1925,9 +1990,17 @@ class Lima:
             groups (Person, Location, Organization, Product...) get no new
             types. A group gets all its types at once. A compiled file declares
             its types itself
+        :param modex: instead of entity_types, a ModEx configuration (a file, or
+            its XML content), as the --modex of compile-rules: the types of the
+            groups of its "entities" module are declared, with their
+            micro-categories of its "resources-<lang>" module (PROPN if it has
+            none). It may be one of the configuration (e.g. Product-modex.xml)
+            to compile rules of its groups. The libraries of its "Processors"
+            module are not loaded: the ones of LIMA are already
         :param lang: the language of the rules (Default: the analyzer's one)
         :return: the path of the compiled rules
-        :raise ValueError: if neither or both of rules and rules_file are given
+        :raise ValueError: if neither or both of rules and rules_file are given,
+            or both entity_types and modex
         :raise LimaInternalError: if the rules cannot be compiled (the error
             gives the file and line)
         """
@@ -1944,7 +2017,7 @@ class Lima:
                 raise FileNotFoundError(f"compile_rules: no rules file {rules_file}")
             rules = rules_file.read_text(encoding="utf-8")
         output = pathlib.Path(output)
-        self._declare_entity_types(entity_types)
+        self._declare_entity_types(entity_types, modex=modex, lang=lang)
         if save_rules is not None:
             save_rules = pathlib.Path(save_rules)
             if rules_file is None or not (save_rules.exists()
@@ -1967,7 +2040,8 @@ class Lima:
     def add_rules(self,
                   rules_file: Union[str, os.PathLike],
                   *,
-                  entity_types: Iterable[str] = ()):
+                  entity_types: Iterable[str] = (),
+                  modex: Union[str, os.PathLike, None] = None):
         """Makes the analyzer apply ModEx rules: compiled ones (a .bin file, of
         compile_rules or LIMA's compile-rules) or text ones (any other file,
         compiled here). They are applied after the dependency parsing and
@@ -1993,12 +2067,15 @@ class Lima:
         :param entity_types: the entity types of the rules that the analyzer
             does not know yet, as in compile_rules: needed, even for a compiled
             file, to create the entities in the analysis graph
+        :param modex: instead of entity_types, a ModEx configuration (a file, or
+            its XML content), as in compile_rules
+        :raise ValueError: if both entity_types and modex are given
         :raise LimaInternalError: if the rules cannot be read or compiled
         """
         rules_file = pathlib.Path(rules_file)
         if not rules_file.is_file():
             raise FileNotFoundError(f"add_rules: no rules file {rules_file}")
-        self._declare_entity_types(entity_types)
+        self._declare_entity_types(entity_types, modex=modex)
         Lima._rules_count += 1
         pipes = list(self.pipes)
         recognizer = self._add_recognizer(f"LimaRules{Lima._rules_count}")
