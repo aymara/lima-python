@@ -567,8 +567,8 @@ def test_save_pipeline_errors(tmp_path):
 
 
 def test_load_pipeline_unit_names(tmp_path):
-    """Units of the same name (accepted by add_pipeline_unit) are loaded, and
-    a loaded pipeline is saved with its language."""
+    # Units of the same name (accepted by add_pipeline_unit) are loaded, and a
+    # loaded pipeline is saved with its language
     path = tmp_path / "twice.json"
     dumper = {"name": "conllDumper", "class": "ConllDumper",
               "handler": "simpleStreamHandler"}

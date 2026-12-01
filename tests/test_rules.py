@@ -171,6 +171,30 @@ def test_add_rules_other_process(nlp, tmp_path):
     assert "('Python', 'RulesLater.WORD')" in result.stdout
 
 
+def test_add_rules_keeps_added_units(nlp, tmp_path):
+    """The pipeline of add_rules keeps the units of add_pipeline_unit."""
+    import json
+    dumper = {"class": "ConllDumper", "handler": "simpleStreamHandler"}
+    path = tmp_path / "dumpers.json"
+    path.write_text(json.dumps({
+        "format": "aymara-pipeline", "version": 1, "lang": "ud-eng",
+        "base": "deepud", "units": [{**dumper, "name": "dumperA"}]}))
+    text = "Python analyzes texts."
+    # Units added to a loaded pipeline (the shared deepud stays as it is)
+    loaded = nlp.load_pipeline(path)
+    assert nlp.add_pipeline_unit(loaded, "ud-eng",
+                                 json.dumps({**dumper, "name": "dumperB"}))
+    assert nlp.analyzeText(text).count("# text = ") == 3
+    output = nlp.compile_rules(tmp_path / "kept.bin",
+                               rules=_rules("RulesKept", "Python"),
+                               entity_types=["RulesKept.WORD"])
+    nlp.add_rules(output, entity_types=["RulesKept.WORD"])
+    assert nlp.pipes[0] != loaded
+    assert nlp.pipe_names[-1].endswith("-dumperB")
+    assert nlp.analyzeText(text).count("# text = ") == 3
+    assert ("Python", "RulesKept.WORD") in _entities(nlp, text)
+
+
 def _modex(group: str, micros: str = "") -> str:
     """A ModEx configuration declaring group.WORD, with micros for ud-eng."""
     resources = (f'<module name="resources-ud-eng">'

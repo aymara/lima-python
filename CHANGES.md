@@ -11,7 +11,8 @@
   so loading a file twice in a process does not add its units twice to a
   shared pipeline. Pipelines built by `add_rules` or a `PhraseMatcher`
   cannot be saved: use `compile_rules` instead. `pipe_names` now lists the
-  units added by `add_pipeline_unit`.
+  units added by `add_pipeline_unit`. The pipeline of `add_rules` or a
+  `PhraseMatcher` now keeps those units, which it used to drop.
 * `Doc.save_conllu(path, doc_id=None)` (#8): saves the document to a CoNLL-U
   file (UTF-8, Unix line endings) with its `# sent_id` and `# text` comments.
   `Doc.to_conllu(doc_id=None)`: with a document id, a `# newdoc id` comment

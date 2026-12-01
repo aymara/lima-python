@@ -1967,17 +1967,7 @@ class Lima:
                              f"configuration of {lang} (lima-lp-{lang}.xml)")
         Lima._loaded_count += 1
         pipeline = f"{name or base}-loaded{Lima._loaded_count}"
-        units: List[str] = []
-        for group in groups:
-            # The names of the units are unique (add_pipeline_unit accepts
-            # several units of the same name)
-            unit = f"{pipeline}-{group['name']}"
-            if unit in units:
-                unit = f"{unit}-{len(units) + 1}"
-            self._check(self.analyzer.addProcessUnit(
-                lang, json.dumps({**group, "name": unit})),
-                f"load_pipeline: unit {group['name']}")
-            units.append(unit)
+        units = self._add_units(lang, pipeline, groups, "load_pipeline")
         pipeline_unit = f"{pipeline}Pipeline"
         self._check(self.analyzer.addProcessUnit(lang, json.dumps({
             "name": pipeline_unit, "class": "ProcessUnitPipeline",
@@ -2008,15 +1998,38 @@ class Lima:
         if not ok or self.analyzer.error():
             raise LimaInternalError(f"{what}: {self.analyzer.errorMessage()}")
 
+    def _add_units(self, lang: str, pipeline: str, groups: List[Dict],
+                   what: str) -> List[str]:
+        """Adds the units of the groups (of add_pipeline_unit) to the process
+        units of the language, under names unique in the process (the
+        pipeline's name, unique, followed by the group's one): a pipeline can
+        then list them. Returns their names."""
+        units: List[str] = []
+        for group in groups:
+            # add_pipeline_unit accepts several units of the same name
+            unit = f"{pipeline}-{group['name']}"
+            if unit in units:
+                unit = f"{unit}-{len(units) + 1}"
+            self._check(self.analyzer.addProcessUnit(
+                lang, json.dumps({**group, "name": unit})),
+                f"{what}: unit {group['name']}")
+            units.append(unit)
+        return units
+
     def _add_recognizer(self, name: str) -> str:
         """Adds to the analyzer an empty ModEx recognizer (resource
         name + "Rules"), the unit applying it on the PosGraph, and a pipeline
         made of the analyzer's one with this unit before the named entities
-        rules, which becomes the analyzer's default. Returns the name of the
-        recognizer."""
+        rules, which becomes the analyzer's default. The units added to the
+        analyzer's pipeline by add_pipeline_unit are in the new pipeline too.
+        Returns the name of the recognizer."""
         analyzer, lang = self.analyzer, self.lang
         base = self.pipes[0] if self.pipes else "deepud"
-        units = self._pipeline_units.get(base) or self._configured_units(base)
+        pipeline = f"{base}-{name.lower()}"
+        units = list(self._pipeline_units.get(base)
+                     or self._configured_units(base) or [])
+        units += self._add_units(lang, pipeline,
+                                 self._added_units.get((base, lang), []), name)
         if not units:
             raise LimaInternalError(f"{name}: the units of the pipeline "
                                     f"'{base}' of {lang} are not found")
@@ -2027,7 +2040,6 @@ class Lima:
                         len(units))
         units = units[:position] + [unit] + units[position:]
         pipeline_unit = f"{name}Pipeline"
-        pipeline = f"{base}-{name.lower()}"
         self._check(analyzer.addResource(lang, json.dumps({
             "name": recognizer, "class": "AutomatonRecognizer",
             "rules": ""})), f"{name} recognizer")
