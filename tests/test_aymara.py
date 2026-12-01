@@ -545,11 +545,15 @@ def test_load_pipeline_on_a_configured_pipeline(tmp_path):
         "base": "deepud", "udlang": UD_ENG_META["udlang"],
         "units": [{"name": "extraConllDumper", "class": "ConllDumper",
                    "handler": "simpleStreamHandler"}]}))
-    nlp = aymara.lima.Lima("ud-eng", meta=UD_ENG_META)
-    configured = nlp.pipe_names
-    pipeline = nlp.load_pipeline(path)
-    assert nlp.pipe_names == configured + [f"{pipeline}-extraConllDumper"]
-    assert nlp(text)[0].text == "Give"
+    # On the shared deepud analyzer (a new one would load its models again)
+    pipes = list(lima.pipes)
+    try:
+        configured = lima.pipe_names
+        pipeline = lima.load_pipeline(path)
+        assert lima.pipe_names == configured + [f"{pipeline}-extraConllDumper"]
+        assert lima(text)[0].text == "Give"
+    finally:
+        lima.pipes[:] = pipes
 
 
 def test_save_pipeline_errors(tmp_path):
@@ -557,6 +561,30 @@ def test_save_pipeline_errors(tmp_path):
     with pytest.raises(ValueError, match="no unit was added"):
         nlp.save_pipeline(tmp_path / "nothing.json")
     assert not (tmp_path / "nothing.json").exists()
+    with pytest.raises(ValueError, match="not one of the LIMA configuration"):
+        nlp.save_pipeline(tmp_path / "unknown.json", pipeline="no-such-pipeline")
+    assert not (tmp_path / "unknown.json").exists()
+
+
+def test_load_pipeline_unit_names(tmp_path):
+    """Units of the same name (accepted by add_pipeline_unit) are loaded, and
+    a loaded pipeline is saved with its language."""
+    path = tmp_path / "twice.json"
+    dumper = {"name": "conllDumper", "class": "ConllDumper",
+              "handler": "simpleStreamHandler"}
+    path.write_text(json.dumps({
+        "format": "aymara-pipeline", "version": 1, "lang": "ud-eng",
+        "base": "empty", "units": TAGGER_GROUPS + [dumper]}))
+    nlp = aymara.lima.Lima("ud-eng", pipes="empty", meta=UD_ENG_META)
+    pipeline = nlp.load_pipeline(path)
+    names = nlp.pipe_names
+    assert len(names) == 4 and len(set(names)) == 4
+    assert names[2].startswith(f"{pipeline}-conllDumper")
+    assert names[3].startswith(f"{pipeline}-conllDumper")
+    saved = json.loads(nlp.save_pipeline(tmp_path / "again.json").read_text())
+    assert saved["lang"] == "ud-eng" and len(saved["units"]) == 4
+    with pytest.raises(ValueError, match="was loaded for ud-eng"):
+        nlp.save_pipeline(tmp_path / "fra.json", lang="ud-fra")
 
 
 def test_load_pipeline_errors(tmp_path):
@@ -579,7 +607,10 @@ def test_load_pipeline_errors(tmp_path):
     with pytest.raises(ValueError, match="needs a lang"):
         nlp.load_pipeline(bad)
     bad.write_text(json.dumps({**saved, "lang": "ud-fra"}))
-    with pytest.raises(ValueError, match="not one of the analyzer"):
+    with pytest.raises(ValueError, match="not the analyzer's"):
+        nlp.load_pipeline(bad)
+    bad.write_text(json.dumps({**saved, "base": "no-such-pipeline"}))
+    with pytest.raises(ValueError, match="base pipeline 'no-such-pipeline'"):
         nlp.load_pipeline(bad)
     bad.write_text(json.dumps({**saved, "units": [
         {"name": "x", "class": "NoSuchProcessUnitClass"}]}))

@@ -1503,9 +1503,9 @@ class Lima:
         # The groups of the units added by add_pipeline_unit, by (pipeline,
         # language), saved by save_pipeline
         self._added_units: Dict[Tuple[str, str], List[Dict]] = {}
-        # The pipelines of load_pipeline: their base pipeline and the groups of
-        # their units (save_pipeline saves them again)
-        self._loaded_pipelines: Dict[str, Tuple[str, List[Dict]]] = {}
+        # The pipelines of load_pipeline: their language, base pipeline and the
+        # groups of their units (save_pipeline saves them again)
+        self._loaded_pipelines: Dict[str, Tuple[str, str, List[Dict]]] = {}
 
     def __call__(self,
                  text: str,
@@ -1633,15 +1633,15 @@ class Lima:
         pipeline = self.pipes[0] if self.pipes else "deepud"
         units = (list(self._pipeline_units[pipeline])
                  if pipeline in self._pipeline_units
-                 else self._configured_units(pipeline))
+                 else self._configured_units(pipeline) or [])
         return units + [group["name"] for group
                         in self._added_units.get((pipeline, self.lang), [])]
 
     def _configured_units(self, pipeline: str,
-                          lang: Optional[str] = None) -> List[str]:
+                          lang: Optional[str] = None) -> Optional[List[str]]:
         """The units of the pipeline, as in the LIMA configuration file of the
-        language (default: the analyzer's one; empty if the file is not
-        found)."""
+        language (default: the analyzer's one); None if the pipeline is not
+        found."""
         import xml.etree.ElementTree as ET
         file_name = f"lima-lp-{lang or self.lang}.xml"
         dirs = [d for d in str(self._user_config_path or "").replace(",", ":").split(":") if d]
@@ -1656,7 +1656,7 @@ class Lima:
                     for lst in group.iter("list"):
                         if lst.get("name") == "processUnitSequence":
                             return [item.get("value") for item in lst.iter("item")]
-        return []
+        return None
 
     @property
     def meta(self) -> Dict[str, str]:
@@ -1790,6 +1790,7 @@ class Lima:
         :rtype: bool
 
         """
+        pipeline, language = _pipeline(pipeline), _media(language)
         result = self.analyzer.addPipelineUnit(pipeline, language, group)
         if self.analyzer.error():
             raise LimaInternalError(self.analyzer.errorMessage())
@@ -1836,25 +1837,37 @@ class Lima:
 
         :param path: the JSON file to write
         :param pipeline: the pipeline to save (Default: the analyzer's one)
-        :param lang: its language (Default: the analyzer's one)
+        :param lang: its language (Default: the analyzer's one, or the one of
+            a loaded pipeline)
         :return: the path of the file
-        :raise ValueError: if no unit was added to the pipeline, or if it was
+        :raise ValueError: if no unit was added to the pipeline, if it was
             built by add_rules or a PhraseMatcher (save their rules with
-            compile_rules, and apply them again with add_rules)
+            compile_rules, and apply them again with add_rules), or if it is
+            not a pipeline of the LIMA configuration of the language
         """
-        pipeline = pipeline or (self.pipes[0] if self.pipes else "deepud")
-        lang = _media(lang) if lang else self.lang
-        added = self._added_units.get((pipeline, lang), [])
+        pipeline = _pipeline(pipeline) if pipeline else (
+            self.pipes[0] if self.pipes else "deepud")
+        lang = _media(lang) if lang else None
         if pipeline in self._loaded_pipelines:
-            base, groups = self._loaded_pipelines[pipeline]
-            groups = groups + added
+            loaded_lang, base, groups = self._loaded_pipelines[pipeline]
+            if lang is not None and lang != loaded_lang:
+                raise ValueError(f"save_pipeline: the pipeline '{pipeline}' "
+                                 f"was loaded for {loaded_lang}, not {lang}")
+            lang = loaded_lang
+            groups = groups + self._added_units.get((pipeline, lang), [])
         elif pipeline in self._pipeline_units:
             raise ValueError(
                 f"save_pipeline: the pipeline '{pipeline}' applies rules (of "
                 f"add_rules or a PhraseMatcher), which it cannot save: save "
                 f"them with compile_rules and apply them again with add_rules")
         else:
-            base, groups = pipeline, added
+            lang = lang or self.lang
+            if self._configured_units(pipeline, lang) is None:
+                raise ValueError(f"save_pipeline: the pipeline '{pipeline}' is "
+                                 f"not one of the LIMA configuration of {lang} "
+                                 f"(lima-lp-{lang}.xml), on which a loaded "
+                                 f"pipeline is built")
+            base, groups = pipeline, self._added_units.get((pipeline, lang), [])
         if not groups:
             raise ValueError(f"save_pipeline: no unit was added to the "
                              f"pipeline '{pipeline}' of {lang} "
@@ -1874,9 +1887,11 @@ class Lima:
                       name: Optional[str] = None) -> str:
         """Loads a pipeline saved by save_pipeline: a new pipeline made of the
         units of its base pipeline followed by its saved units, which becomes
-        the analyzer's default one. The pipeline's language must be one of the
-        analyzer's. Its units use the deeplima model (udlang) of the analyzer,
-        with a warning if it is not the one of the saved pipeline.
+        the analyzer's default one. The pipeline's language must be the
+        analyzer's (its first one), and its base pipeline one of the LIMA
+        configuration of this language. Its units use the deeplima model
+        (udlang) of the analyzer, with a warning if it is not the one of the
+        saved pipeline.
 
         A new pipeline is created at each call (the pipelines are shared by
         the analyzers of the process): its name is name (Default: the base
@@ -1908,8 +1923,8 @@ class Lima:
         :param path: the JSON file written by save_pipeline
         :param name: the beginning of the name of the new pipeline
         :return: the name of the new pipeline
-        :raise ValueError: if the file is not a saved pipeline, or if its
-            language is not one of the analyzer's
+        :raise ValueError: if the file is not a saved pipeline, if its
+            language is not the analyzer's, or if its base pipeline is not found
         :raise LimaInternalError: if a unit cannot be created
         """
         path = pathlib.Path(path)
@@ -1936,21 +1951,29 @@ class Lima:
             raise ValueError(f"load_pipeline: the pipeline {path} needs a lang, "
                              f"a base and units (groups with a name and a "
                              f"class)")
-        if lang not in self.langs:
+        if lang != self.lang:
             raise ValueError(f"load_pipeline: the language {lang} of the "
-                             f"pipeline {path} is not one of the analyzer's "
-                             f"({', '.join(self.langs)})")
+                             f"pipeline {path} is not the analyzer's "
+                             f"({self.lang}): use an analyzer of {lang}")
         udlang = data.get("udlang") or ""
         if udlang and self._meta.get("udlang") and udlang != self._meta["udlang"]:
             warnings.warn(f"The pipeline {path} was saved with the deeplima "
                           f"model {udlang}: it uses the analyzer's one, "
                           f"{self._meta['udlang']}", UserWarning, stacklevel=2)
         base_units = self._configured_units(base, lang)
+        if base_units is None:
+            raise ValueError(f"load_pipeline: the base pipeline '{base}' of the "
+                             f"pipeline {path} is not one of the LIMA "
+                             f"configuration of {lang} (lima-lp-{lang}.xml)")
         Lima._loaded_count += 1
         pipeline = f"{name or base}-loaded{Lima._loaded_count}"
-        units = []
+        units: List[str] = []
         for group in groups:
+            # The names of the units are unique (add_pipeline_unit accepts
+            # several units of the same name)
             unit = f"{pipeline}-{group['name']}"
+            if unit in units:
+                unit = f"{unit}-{len(units) + 1}"
             self._check(self.analyzer.addProcessUnit(
                 lang, json.dumps({**group, "name": unit})),
                 f"load_pipeline: unit {group['name']}")
@@ -1963,7 +1986,7 @@ class Lima:
         self._check(self.analyzer.addPipeline(pipeline, lang, pipeline_unit),
                     "load_pipeline: pipeline")
         self._pipeline_units[pipeline] = base_units + units
-        self._loaded_pipelines[pipeline] = (base, groups)
+        self._loaded_pipelines[pipeline] = (lang, base, groups)
         if self.pipes:
             self.pipes[0] = pipeline
         else:
