@@ -219,8 +219,8 @@ public:
                            const std::string& recognizer,
                            const std::string& binFile);
 
-  /** The recognizer resource of the media into which compileRules compiles
-   * (created when first needed), nullptr (error set) if it cannot be. */
+  /** The recognizer resource named name of the media, nullptr (error set,
+   * prefixed by what) if there is none. */
   std::shared_ptr<Automaton::Recognizer> recognizer(const std::string& media,
                                                     const std::string& name,
                                                     const std::string& what);
