@@ -165,7 +165,13 @@ print(nlp("Python analyzes texts.").ents)
 ```
 
 `entity_types` declares the entity types that the LIMA configuration does not
-know yet. The types of a group are declared all at once. When the rules come
+know yet. The types of a group are declared all at once. Instead of
+`entity_types`, `modex` takes a ModEx configuration, as a file or as its XML
+content (like the `--modex` option of `compile-rules`). Its `entities` module
+gives the types, and the `SpecificEntitiesMicros` of its `resources-<lang>`
+module give the micro-categories (the default is `PROPN`). It can also be a
+file of the LIMA configuration, e.g. `Product-modex.xml`, to compile rules for
+the `Product` group. When the rules come
 from a string, their `include`s are searched for next to `save_rules`. The
 `.bin` file can also be used as the `rules` of an `AutomatonRecognizer`
 resource in a LIMA configuration. There, its path is relative to a resources

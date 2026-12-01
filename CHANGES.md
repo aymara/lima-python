@@ -10,11 +10,14 @@
   instead of `repr(doc)`, to the standard output or to `-o/--output`; with
   several input files, each one's name is its document id.
 * `Lima.compile_rules(output, rules=... | rules_file=..., save_rules=None,
-  entity_types=())` (#12): compiles ModEx rules, given as a string or a file,
-  as LIMA's `compile-rules` does, and saves the compiled rules (`.bin`) and
-  optionally the rules themselves. `Lima.add_rules(rules_file,
-  entity_types=())`: the analyzer applies the rules of a `.bin` (or of a text
-  rules file) before its named entities rules. `LimaAnalyzer` (C++):
+  entity_types=() | modex=None)` (#12): compiles ModEx rules, given as a
+  string or a file, as LIMA's `compile-rules` does, and saves the compiled
+  rules (`.bin`) and optionally the rules themselves. Their entity types are
+  given as `Group.TYPE` (`entity_types`) or by a ModEx configuration (`modex`,
+  a file or its XML content, as `compile-rules --modex`).
+  `Lima.add_rules(rules_file, entity_types=() | modex=None)`: the analyzer
+  applies the rules of a `.bin` (or of a text rules file) before its named
+  entities rules. `LimaAnalyzer` (C++):
   `compileRules` and `loadRecognizerRules`.
 
 ## 0.11.0 - 20261128

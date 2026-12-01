@@ -169,3 +169,65 @@ def test_add_rules_other_process(nlp, tmp_path):
         capture_output=True, text=True, timeout=600)
     assert result.returncode == 0, result.stderr[-2000:]
     assert "('Python', 'RulesLater.WORD')" in result.stdout
+
+
+def _modex(group: str, micros: str = "") -> str:
+    """A ModEx configuration declaring group.WORD, with micros for ud-eng."""
+    resources = (f'<module name="resources-ud-eng">'
+                 f'<group name="{group}Micros" class="SpecificEntitiesMicros">'
+                 f'<list name="{group}.WORD"><item value="{micros}"/></list>'
+                 f'</group></module>') if micros else ""
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n<modulesConfig>'
+            f'<module name="entities"><group name="{group}">'
+            f'<list name="entityList"><item value="WORD"/></list>'
+            f'</group></module>{resources}</modulesConfig>\n')
+
+
+def test_groups_of_modex():
+    groups = aymara.lima.Lima._groups_of_modex(_modex("RulesParse", "NOUN"), "ud-eng")
+    assert groups == {"RulesParse": {"WORD": ["NOUN"]}}
+    # Other languages: PROPN
+    groups = aymara.lima.Lima._groups_of_modex(_modex("RulesParse", "NOUN"), "ud-fra")
+    assert groups == {"RulesParse": {"WORD": ["PROPN"]}}
+    with pytest.raises(ValueError, match="entities"):
+        aymara.lima.Lima._groups_of_modex("<modulesConfig/>", "ud-eng")
+    with pytest.raises(ValueError):
+        aymara.lima.Lima._groups_of_modex("<modulesConfig>", "ud-eng")
+
+
+def test_compile_modex_content(nlp, tmp_path):
+    modex = _modex("RulesModex", "PROPN")
+    nlp.compile_rules(tmp_path / "modex.bin", rules=_rules("RulesModex", "Python"),
+                      modex=modex)
+    nlp.add_rules(tmp_path / "modex.bin", modex=modex)
+    assert ("Python", "RulesModex.WORD") in _entities(nlp, "Python analyzes texts.")
+
+
+def test_compile_modex_file(nlp, tmp_path):
+    modex = tmp_path / "RulesModexFile-modex.xml"
+    modex.write_text(_modex("RulesModexFile"), encoding="utf-8")
+    nlp.compile_rules(tmp_path / "modexfile.bin",
+                      rules=_rules("RulesModexFile", "Python"), modex=modex)
+    nlp.add_rules(tmp_path / "modexfile.bin", modex=str(modex))
+    assert ("Python", "RulesModexFile.WORD") in _entities(nlp, "Python analyzes texts.")
+
+
+def test_compile_configured_modex(nlp, tmp_path):
+    """The ModEx configuration of a group of the LIMA configuration compiles
+    rules of this group."""
+    import pathlib
+    modex = pathlib.Path(aymara.lima.Lima.get_system_paths()[0]) / "Product-modex.xml"
+    nlp.compile_rules(tmp_path / "product.bin", modex=modex,
+                      rules="using groups Product\n"
+                            "set defaultAction=>CreateSpecificEntity()\n"
+                            "Python:::Product.PRODUCT:\n")
+    assert (tmp_path / "product.bin").stat().st_size > 0
+
+
+def test_modex_arguments(nlp, tmp_path):
+    with pytest.raises(ValueError, match="either"):
+        nlp.compile_rules(tmp_path / "x.bin", rules="", modex=_modex("RulesBoth"),
+                          entity_types=["RulesBoth.WORD"])
+    with pytest.raises(FileNotFoundError):
+        nlp.compile_rules(tmp_path / "x.bin", rules="",
+                          modex=tmp_path / "missing-modex.xml")
