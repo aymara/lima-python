@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Models: `lima_models` installs the v0.4.0 release of aymaralima/deeplima
+  (51 languages, 71 models; was v0.3.0, 47 languages). New: Chinese (with a
+  CC-CEDICT segmenter lexicon), Finnish, Korean, Slovenian and Ukrainian.
+  Japanese, Arabic and Latin are retrained (Japanese GSD LAS 80.6 -> 88.6,
+  Arabic PADT 70.0 -> 79.1), Amharic gets the multiword-token seq2seq
+  fallback, and every tokenizer the affix rules. They need a LIMA built
+  after lima #220, #222 and #262 (all on master).
 * `Lima.save_pipeline(path, pipeline=None, lang=None)` (#13): saves a pipeline
   built with `add_pipeline_unit` to a JSON file, with its base pipeline
   (e.g. `empty`), its language, the groups of its added units and the
