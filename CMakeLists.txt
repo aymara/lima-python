@@ -214,7 +214,6 @@ lima_link_libraries(${sample_library} NONE
     lima-common-tools
     lima-common-xmlconfigurationfiles
     lima-linguisticprocessing
-    lima-lp-analysisdict
     lima-lp-analysisdumpers
     lima-lp-analysishandlers
     lima-lp-annotationgraph
@@ -239,7 +238,6 @@ lima_link_libraries(${sample_library} NONE
     lima-lp-linguisticprocessors
     lima-lp-linguisticresources
     lima-lp-misc
-    lima-lp-morphologicanalysis
     lima-lp-postagger
     lima-lp-propertycode
     lima-lp-regexmatcher
@@ -330,7 +328,6 @@ lima_link_libraries(${bindings_library} PRIVATE
     lima-common-xmlconfigurationfiles
     lima-common
     lima-linguisticprocessing
-    lima-lp-analysisdict
     lima-lp-analysisdumpers
     lima-lp-analysishandlers
     lima-lp-annotationgraph
@@ -355,7 +352,6 @@ lima_link_libraries(${bindings_library} PRIVATE
     lima-lp-linguisticprocessors
     lima-lp-linguisticresources
     lima-lp-misc
-    lima-lp-morphologicanalysis
     lima-lp-postagger
     lima-lp-propertycode
     lima-lp-regexmatcher
