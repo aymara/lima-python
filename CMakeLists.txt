@@ -225,10 +225,8 @@ lima_link_libraries(${sample_library} NONE
     lima-lp-compounds
     lima-lp-conllureader
     lima-lp-corefsolver
-    lima-lp-dictionary
     lima-lp-entitytracker
     lima-lp-eventanalyzer
-    lima-lp-flattokenizer
     lima-lp-helpers
     lima-lp-langdetector
     lima-lp-lineartextrepresentation
@@ -339,10 +337,8 @@ lima_link_libraries(${bindings_library} PRIVATE
     lima-lp-compounds
     lima-lp-conllureader
     lima-lp-corefsolver
-    lima-lp-dictionary
     lima-lp-entitytracker
     lima-lp-eventanalyzer
-    lima-lp-flattokenizer
     lima-lp-helpers
     lima-lp-langdetector
     lima-lp-lineartextrepresentation
