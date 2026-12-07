@@ -236,7 +236,6 @@ lima_link_libraries(${sample_library} NONE
     lima-lp-linguisticprocessors
     lima-lp-linguisticresources
     lima-lp-misc
-    lima-lp-postagger
     lima-lp-propertycode
     lima-lp-regexmatcher
     lima-lp-se-datetime
@@ -348,7 +347,6 @@ lima_link_libraries(${bindings_library} PRIVATE
     lima-lp-linguisticprocessors
     lima-lp-linguisticresources
     lima-lp-misc
-    lima-lp-postagger
     lima-lp-propertycode
     lima-lp-regexmatcher
     lima-lp-rnn-dependency-parser
