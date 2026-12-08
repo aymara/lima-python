@@ -209,7 +209,7 @@ The Windows and macOS ones against the LIMA packages of aymara/lima's
 - `macosx_15_0_arm64`, Qt 6.12.0, built with Python 3.10 (`cp310-abi3`),
   tested on Python 3.10 and 3.13.
 
-The wheels of the `master` branch are published in the
+The wheels of the `main` branch are published in the
 [`continuous` prerelease](https://github.com/aymara/lima-python/releases/tag/continuous).
 
 To build the `manylinux_2_28` wheel locally, with Docker:
@@ -223,9 +223,9 @@ To build the `manylinux_2_28` wheel locally, with Docker:
 The version is in `aymara/version.py` (and the `[tool.bumpver]` section of
 `pyproject.toml`), and is changed with [bumpver](https://github.com/mbarkhau/bumpver):
 
-1. Give the new version its section in `CHANGES.md` (merged on master): its
+1. Give the new version its section in `CHANGES.md` (merged on main): its
    first section is the release notes.
-2. On an up-to-date master, `bumpver update --minor` (or `--patch`, `--major`;
+2. On an up-to-date main, `bumpver update --minor` (or `--patch`, `--major`;
    `--dry` to see the changes first) updates the version, commits, tags it
    (e.g. `0.8.0`; releases up to 0.7.1 were tagged `v0.7.1`) and pushes.
 3. The tag makes the CI build and test the four wheels and publish them to PyPI

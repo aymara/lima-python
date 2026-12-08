@@ -48,7 +48,7 @@ filterwarnings = ["error"]
 log_cli_level = "info"
 testpaths = ["tests"]
 
-# Releases: `bumpver update --minor` (or --patch, --major), on master once
+# Releases: `bumpver update --minor` (or --patch, --major), on main once
 # CHANGES.md has the new version's section: updates the version, commits, tags
 # it (e.g. 0.8.0) and pushes, which publishes the wheels to PyPI (CI, job pypi).
 [tool.bumpver]
