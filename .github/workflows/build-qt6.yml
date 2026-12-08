@@ -1,14 +1,14 @@
 on:
   push:
     branches:
-      - master
+      - main
     # A version tag (0.8.0, made by bumpver; formerly v0.7.1) also publishes the
     # tested wheels to PyPI (job pypi)
     tags:
       - '[0-9]*.[0-9]*.[0-9]*'
       - 'v*'
-  # Sent by aymara/lima when its push build (master, release tag) or a manual
-  # run on master pushed new LIMA images (client_payload.release: true for a
+  # Sent by aymara/lima when its push build (main, release tag) or a manual
+  # run on main pushed new LIMA images (client_payload.release: true for a
   # release tag or a manual run)
   repository_dispatch:
     types: [trigger_workflow]
@@ -16,12 +16,12 @@ on:
   # tagging)
   workflow_dispatch:
   # A pull request is built and tested too (the continuous prerelease and PyPI
-  # are only updated from master and version tags). The Linux wheels are built
+  # are only updated from main and version tags). The Linux wheels are built
   # on every run; the Windows and macOS ones only for a release (version tag,
   # LIMA release, manual run): see the jobs windows-wheel and macos-wheel.
   pull_request:
     branches:
-      - master
+      - main
 
 env:
   # Use docker.io for Docker Hub if empty
@@ -42,19 +42,19 @@ env:
   # ranks before cp39-abi3), otherwise the first. They are built on the images
   # of aymara/lima's build-qt6.yml (aymara/lima-<manylinux>-qt<x.y>-python<v>).
 
-# One run per ref at a time. On master the newest run replaces a pending one: a
+# One run per ref at a time. On main the newest run replaces a pending one: a
 # push waiting for LIMA's build (job wait-for-lima) is cancelled by the run that
-# LIMA's success triggers (repository_dispatch, on master too), which builds
+# LIMA's success triggers (repository_dispatch, on main too), which builds
 # the same commit on the new LIMA images. Tags and pull requests are queued.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/master' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 
 jobs:
 
   # The wheels are built on the LIMA images of aymara/lima's build-qt6.yml
-  # (:latest), pushed by its push builds (master, release tags). A push made
+  # (:latest), pushed by its push builds (main, release tags). A push made
   # while that workflow runs would use the previous LIMA: wait for it to finish. Not needed when the run was triggered
   # by LIMA's success (repository_dispatch, from its
   # trigger-lima-python-on-success.yml).
@@ -153,7 +153,7 @@ jobs:
 
       - name: "Push image"
         # The tests use this run's image (run-<id>): latest may be pushed
-        # meanwhile by a concurrent run (e.g. a pull request's and master's
+        # meanwhile by a concurrent run (e.g. a pull request's and main's
         # after a LIMA build), whose wheel would be tested instead. Pull
         # requests do not update latest.
         run: |
@@ -227,7 +227,7 @@ jobs:
 
       # The wheel built by this run (job lima-python), not the
       # aymara/lima-python<py>:latest image, which concurrent runs (a pull
-      # request, master and a tag pushed together by bumpver) overwrite
+      # request, main and a tag pushed together by bumpver) overwrite
       - name: "Download the wheel of this run"
         uses: actions/download-artifact@v4
         with:
@@ -243,7 +243,7 @@ jobs:
   windows-wheel:
     name: "Build the Windows wheel (Qt 6.12.0, Python 3.10)"
     # Windows and macOS: for a release (tag), after a LIMA release or manual
-    # run (repository_dispatch with release: true; LIMA's master builds send
+    # run (repository_dispatch with release: true; LIMA's main builds send
     # false) or on demand, not on every push nor pull request
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && github.event.client_payload.release == true) }}
     runs-on: windows-2022
@@ -427,7 +427,7 @@ jobs:
   macos-wheel:
     name: "Build the macOS wheel (arm64, Qt 6.12.0, Python 3.10)"
     # Windows and macOS: for a release (tag), after a LIMA release or manual
-    # run (repository_dispatch with release: true; LIMA's master builds send
+    # run (repository_dispatch with release: true; LIMA's main builds send
     # false) or on demand, not on every push nor pull request
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && github.event.client_payload.release == true) }}
     runs-on: macos-15
@@ -554,7 +554,7 @@ jobs:
           mkdir ../wheel-tests && cp -r tests pytest.ini ../wheel-tests/
           cd ../wheel-tests && python -m pytest -p no:cacheprovider tests
 
-  # The continuous prerelease follows master; a version tag gets its own release
+  # The continuous prerelease follows main; a version tag gets its own release
   # (job pypi). Without the Windows and macOS wheels (skipped: not a release
   # run), only the Linux ones are replaced and the others are kept.
   # (github.ref_name on a tag) is not a valid target_commitish (error 422)
@@ -563,7 +563,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [lima-python-tests, windows-tests, macos-tests]
     if: >-
-      ${{ always() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
           && needs.lima-python-tests.result == 'success'
           && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     permissions:
