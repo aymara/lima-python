@@ -1,6 +1,6 @@
 # Changes
 
-## 0.13.0 - 2026120X
+## 0.13.0 - 20261209
 
 Built on LIMA 4.1.0, with the v0.5.1 models: neural named entity recognition
 for 9 languages.
