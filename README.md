@@ -106,7 +106,8 @@ amounts...:
 >>> nlp = aymara.lima.Lima("ud-deu", pipes="ner-deep")
 >>> doc = nlp("Angela Merkel hat in Berlin mit dem Chef der Deutschen Bank gesprochen.")
 >>> [(ent.text, ent.label) for ent in doc.ents]
-[('Angela Merkel', 'Person.PERSON'), ('Berlin', 'Location.LOCATION'), ('Deutschen Bank', 'Organization.ORGANIZATION')]
+[('Angela Merkel', 'Person.PERSON'), ('Berlin', 'Location.LOCATION'),
+ ('Deutschen Bank', 'Organization.ORGANIZATION')]
 ```
 
 The legacy rule-based languages `eng`, `fre` and `por` and their pipelines
