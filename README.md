@@ -94,6 +94,22 @@ organizations, dates, amounts...), available as `doc.ents`:
 >>> [(ent.text, ent.label) for ent in doc.ents]
 ```
 
+Neural named entity recognition (persons, locations, organizations and
+miscellaneous entities, trained on WikiNER) is available for German, English,
+Spanish, French, Italian, Dutch, Polish, Portuguese and Russian: its model is
+installed with the language's default model (`lima_models -i deu`). Use the
+`ner-deep` pipeline (`ner-deep-pretok` for CoNLL-U input); in English and
+French, `ner-fusion` also runs the ModEx rules after it, which add dates,
+amounts...:
+
+```python
+>>> nlp = aymara.lima.Lima("ud-deu", pipes="ner-deep")
+>>> doc = nlp("Angela Merkel hat in Berlin mit dem Chef der Deutschen Bank gesprochen.")
+>>> [(ent.text, ent.label) for ent in doc.ents]
+[('Angela Merkel', 'Person.PERSON'), ('Berlin', 'Location.LOCATION'),
+ ('Deutschen Bank', 'Organization.ORGANIZATION')]
+```
+
 The legacy rule-based languages `eng`, `fre` and `por` and their pipelines
 (`main`...) are deprecated and no longer distributed: these names now select
 `ud-eng`, `ud-fra` and `ud-por` and the `deepud` pipeline, with a

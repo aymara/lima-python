@@ -1374,15 +1374,13 @@ def _check_meta(meta: Optional[Dict[str, str]]) -> Dict[str, str]:
 # (tokenization, tagging, lemmatization, parsing) and, for ud-eng and ud-fra,
 # the ModEx named entities.
 _LEGACY_MEDIA = {"eng": "ud-eng", "fre": "ud-fra", "por": "ud-por"}
-# Legacy pipelines and the deeplima pipeline doing the same analysis
+# Legacy pipelines and the deeplima pipeline doing the same analysis. The neural
+# NER pipelines (ner-deep, ner-fusion and their -pretok variants) are deeplima
+# pipelines of the UD media since LIMA 4.1.0: they are not mapped.
 _LEGACY_PIPELINES = {
     "main": "deepud",
     "ner-rules": "deepud",
-    "ner-deep": "deepud",
-    "ner-fusion": "deepud",
     "ner-rules-pretok": "deepud-pretok",
-    "ner-deep-pretok": "deepud-pretok",
-    "ner-fusion-pretok": "deepud-pretok",
 }
 
 

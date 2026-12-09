@@ -7,6 +7,7 @@ import aymara.lima
 import json
 import pytest
 import sys
+import warnings
 from pathlib import Path
 
 
@@ -50,6 +51,11 @@ def test_legacy_names_mapping():
     with pytest.warns(DeprecationWarning):
         assert aymara.lima._pipeline("ner-rules-pretok") == "deepud-pretok"
     assert aymara.lima._pipeline("deepud") == "deepud"
+    # The neural NER pipelines are not legacy ones (LIMA 4.1.0): kept, no warning
+    for name in ("ner-deep", "ner-fusion", "ner-deep-pretok", "ner-fusion-pretok"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert aymara.lima._pipeline(name) == name
 
 
 def test_several_ud_languages_warning():
