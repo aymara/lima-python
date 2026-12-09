@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: MIT
 
 """Install, list and remove the LIMA deep learning models (tokenizers,
-taggers, lemmatizers and dependency parsers trained on Universal Dependencies).
+taggers, lemmatizers and dependency parsers trained on Universal Dependencies,
+and named entity recognizers for some languages).
 
 The models are published on the Hugging Face Hub, in the aymaralima/deeplima
 repository, one git tag per release. A release holds a manifest, models.json,
@@ -51,7 +52,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 # The models release this version of LIMA / aymara is tested with
-MODELS_REVISION = "v0.4.0"
+MODELS_REVISION = "v0.5.1"
 MODELS_URL = "https://huggingface.co/aymaralima/deeplima"
 REGISTRY = "lima_models.json"
 

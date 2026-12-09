@@ -1,5 +1,29 @@
 # Changes
 
+## 0.13.0 - 2026120X
+
+Built on LIMA 4.1.0, with the v0.5.1 models: neural named entity recognition
+for 9 languages.
+
+* Neural NER: German, English, Spanish, French, Italian, Dutch, Polish,
+  Portuguese and Russian have a named entity model (persons, locations,
+  organizations, miscellaneous; trained on WikiNER, 84.5 to 90.1 entity F1 on
+  its test splits), installed with the language's default model. Use the
+  `ner-deep` pipeline (`ner-deep-pretok` for CoNLL-U input); in English and
+  French, `ner-fusion` (and `ner-fusion-pretok`) also runs the ModEx rules
+  after it, adding dates, amounts... The entities are in `doc.ents`, like the
+  ModEx ones. These pipeline names were mapped, with a `DeprecationWarning`,
+  to `deepud` (`deepud-pretok`), as names of the former legacy pipelines:
+  they now select the neural pipelines.
+* Models: `lima_models` installs the v0.5.1 release of aymaralima/deeplima
+  (was v0.4.0): the languages of v0.4.0, Czech, and the NER models in the
+  default zips of the 9 languages above.
+* LIMA 4.1.0: the dependency parser and the NER model find their embeddings in
+  the resources directory given to the analyzer (`user_resources_path`). They
+  only looked in `LIMA_RESOURCES` and `~/.local/share/lima/resources`, so with
+  models installed elsewhere, `deepud` and `ner-deep` failed ("can't get
+  pipeline").
+
 ## 0.12.0 - 20261208
 
 Built on LIMA 4.0.0, with the v0.4.0 models; ModEx rules compiled and
