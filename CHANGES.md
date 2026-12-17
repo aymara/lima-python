@@ -1,5 +1,19 @@
 # Changes
 
+## 0.14.1 - 20261217
+
+Built on LIMA 4.2.1, with the v0.6.0 models.
+
+* `lima_models` installs the v0.6.0 release of aymaralima/deeplima (was
+  v0.5.1): the same models, plus the optional NER packages `ner-nc-<lang>` of
+  the 9 WikiNER languages, trained on WikiNER and WikiNEuRal (2.5 F1 more on
+  average on gold corpora; CC BY-NC-SA 4.0, non-commercial research only).
+  Install one with `lima_models -i ner-nc-fra`: `ner-deep` and `ner-fusion`
+  then use it.
+* LIMA 4.2.1: `add_rules` with a file that is not compiled rules raises
+  `LimaInternalError` with "truncated string field"; its message could hold
+  random bytes (a `UnicodeDecodeError` on Windows).
+
 ## 0.14.0 - 20261217
 
 Built on LIMA 4.2.0, with the v0.5.1 models.
