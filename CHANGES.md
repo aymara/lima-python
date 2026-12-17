@@ -1,5 +1,22 @@
 # Changes
 
+## 0.14.0 - 20261217
+
+Built on LIMA 4.2.0, with the v0.5.1 models.
+
+* `ner-fusion` (English, French): the ModEx rules only add the types the
+  neural model lacks (numbers, dates, amounts, events, products) and no longer
+  re-type or cut its persons, locations, organizations and miscellaneous
+  entities, which are now those of `ner-deep`.
+* Pre-tokenized documents: the first token has `idx` 0 (was −1), since LIMA
+  counts CoNLL-U input positions from 1 as for raw text. The sentence texts
+  are the texts of their tokens.
+* LIMA 4.2.0 fixes: a token a ModEx rule matched without keeping it in the
+  entity was missing; ModEx entities no longer span two sentences.
+* `lima_models`: optional packages, installed only on request after their
+  licence is shown (`lima_models -i ner-nc-fra`); the coming non-commercial
+  NER models trained on WikiNER and WikiNEuRal will be distributed this way.
+
 ## 0.13.0 - 20261209
 
 Built on LIMA 4.1.0, with the v0.5.1 models: neural named entity recognition
