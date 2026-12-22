@@ -1,5 +1,19 @@
 # Changes
 
+## 0.15.0 - 20261222
+
+Built on LIMA 4.3.0, with the v0.7.0 models.
+
+* Neural NER (`ner-deep`, `ner-fusion`; German, English, Spanish, French,
+  Italian, Dutch, Polish, Portuguese, Russian): the entity tags are decoded
+  with the constraints of the IOB2 scheme (an entity no longer starts with an
+  `I-` tag nor changes type midway), 2.9 F1 more on average on gold corpora
+  with the same models. The entities found change.
+* `lima_models` installs the v0.7.0 release of aymaralima/deeplima (was
+  v0.6.0): the named entity models of the 9 languages and their `ner-nc-<lang>`
+  packages are retrained (the defaults score as before, the packages gain 0.5
+  F1); the other models are those of v0.6.0.
+
 ## 0.14.1 - 20261217
 
 Built on LIMA 4.2.1, with the v0.6.0 models.
